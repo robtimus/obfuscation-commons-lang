@@ -71,7 +71,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
      * @throws NullPointerException If the given builder is {@code null}.
      */
     protected ObfuscatingToStringStyle(Builder builder) {
-        fields = builder.fields();
+        fields = builder.fields.build();
 
         isObfuscating = false;
     }
@@ -408,10 +408,33 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
      *
      * @author Rob Spoor
      */
-    public abstract static class Builder {
+    public static final class Builder {
 
-        private Builder() {
-            super();
+        private final Function<? super Builder, ? extends ObfuscatingToStringStyle> fromBuilderConstructor;
+        private final Function<? super Snapshot, ? extends ObfuscatingToStringStyle> fromSnapshotConstructor;
+
+        private final MapBuilder<FieldConfig> fields;
+        private final StringBuilder fieldsRepresentation;
+
+        // default settings
+        private CaseSensitivity defaultCaseSensitivity;
+        private boolean obfuscateSummariesByDefault;
+
+        private final FieldConfigurer fieldConfigurer;
+
+        private Builder(Function<? super Builder, ? extends ObfuscatingToStringStyle> fromBuilderConstructor,
+                        Function<? super Snapshot, ? extends ObfuscatingToStringStyle> fromSnapshotConstructor) {
+
+            this.fromBuilderConstructor = Objects.requireNonNull(fromBuilderConstructor);
+            this.fromSnapshotConstructor = Objects.requireNonNull(fromSnapshotConstructor);
+
+            fields = new MapBuilder<>();
+            fieldsRepresentation = new StringBuilder().append('{');
+
+            defaultCaseSensitivity = CaseSensitivity.CASE_SENSITIVE;
+            obfuscateSummariesByDefault = false;
+
+            fieldConfigurer = new FieldConfigurer();
         }
 
         /**
@@ -454,33 +477,74 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
         public static Builder create(Function<? super Builder, ? extends ObfuscatingToStringStyle> fromBuilderConstructor,
                 Function<? super Snapshot, ? extends ObfuscatingToStringStyle> fromSnapshotConstructor) {
 
-            return new ToStringStyleBuilder(fromBuilderConstructor, fromSnapshotConstructor);
+            return new Builder(fromBuilderConstructor, fromSnapshotConstructor);
         }
 
         /**
          * Adds a field to obfuscate.
-         * This method is an alias for {@link #withField(String, Obfuscator, CaseSensitivity)} with the last specified default case sensitivity
-         * using {@link #caseSensitiveByDefault()} or {@link #caseInsensitiveByDefault()}. The default is {@link CaseSensitivity#CASE_SENSITIVE}.
+         * This method is equivalent to calling for {@link #withField(String, Obfuscator, Consumer)} with a {@link Consumer} that does nothing.
          *
          * @param fieldName The name of the field. It will be treated case sensitively.
          * @param obfuscator The obfuscator to use for obfuscating the field.
-         * @return An object that can be used to configure the field, or continue building obfuscating {@link ToStringStyle} objects.
+         * @return This object.
          * @throws NullPointerException If the given field name or obfuscator is {@code null}.
          * @throws IllegalArgumentException If a field with the same name and the same case sensitivity was already added.
          */
-        public abstract FieldConfigurer withField(String fieldName, Obfuscator obfuscator);
+        public Builder withField(String fieldName, Obfuscator obfuscator) {
+            addField(fieldName, obfuscator, null);
+            return this;
+        }
 
         /**
          * Adds a field to obfuscate.
+         * This field will use the defaults set using {@link #caseSensitiveByDefault()}, {@link #caseInsensitiveByDefault()},
+         * {@link #includeSummariesByDefault()} and {@link #excludeSummariesByDefault()}, unless explicitly replaced by the given {@link Consumer}.
          *
          * @param fieldName The name of the field.
          * @param obfuscator The obfuscator to use for obfuscating the field.
-         * @param caseSensitivity The case sensitivity for the key.
+         * @param configurer A {@link Consumer} that can be used to update its argument, to override any setting for the field.
          * @return This object.
-         * @throws NullPointerException If the given field name, obfuscator or case sensitivity is {@code null}.
+         * @throws NullPointerException If the given field name, obfuscator or {@link Consumer} is {@code null}.
          * @throws IllegalArgumentException If a field with the same name and the same case sensitivity was already added.
          */
-        public abstract FieldConfigurer withField(String fieldName, Obfuscator obfuscator, CaseSensitivity caseSensitivity);
+        public Builder withField(String fieldName, Obfuscator obfuscator, Consumer<FieldConfigurer> configurer) {
+            Objects.requireNonNull(configurer);
+            addField(fieldName, obfuscator, configurer);
+            return this;
+        }
+
+        private void addField(String field, Obfuscator obfuscator, Consumer<FieldConfigurer> configurer) {
+            Objects.requireNonNull(field);
+            Objects.requireNonNull(obfuscator);
+            try {
+                fieldConfigurer.caseSensitivity = defaultCaseSensitivity;
+                fieldConfigurer.obfuscateSummaries = obfuscateSummariesByDefault;
+                if (configurer != null) {
+                    configurer.accept(fieldConfigurer);
+                }
+
+                FieldConfig fieldConfig = new FieldConfig(obfuscator, fieldConfigurer.obfuscateSummaries);
+
+                fields.withEntry(field, fieldConfig, fieldConfigurer.caseSensitivity);
+
+                addFieldRepresenation(field, obfuscator);
+            } finally {
+                fieldConfigurer.reset();
+            }
+        }
+
+        @SuppressWarnings("nls")
+        private void addFieldRepresenation(String parameter, Obfuscator obfuscator) {
+            if (fieldsRepresentation.length() > 1) {
+                fieldsRepresentation.append(", ");
+            }
+            fieldsRepresentation.append(parameter).append("=[");
+            if (fieldConfigurer.caseSensitivity == CaseSensitivity.CASE_INSENSITIVE) {
+                fieldsRepresentation.append("caseInsensitive,");
+            }
+            fieldsRepresentation.append("obfuscator=").append(obfuscator);
+            fieldsRepresentation.append("]");
+        }
 
         /**
          * Sets the default case sensitivity for new fields to {@link CaseSensitivity#CASE_SENSITIVE}. This is the default setting.
@@ -489,7 +553,10 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
          *
          * @return This object.
          */
-        public abstract Builder caseSensitiveByDefault();
+        public Builder caseSensitiveByDefault() {
+            defaultCaseSensitivity = CaseSensitivity.CASE_SENSITIVE;
+            return this;
+        }
 
         /**
          * Sets the default case sensitivity for new fields to {@link CaseSensitivity#CASE_INSENSITIVE}.
@@ -498,7 +565,10 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
          *
          * @return This object.
          */
-        public abstract Builder caseInsensitiveByDefault();
+        public Builder caseInsensitiveByDefault() {
+            defaultCaseSensitivity = CaseSensitivity.CASE_INSENSITIVE;
+            return this;
+        }
 
         /**
          * Indicates that by default field summaries will be obfuscated.
@@ -507,7 +577,10 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
          *
          * @return This object.
          */
-        public abstract Builder includeSummariesByDefault();
+        public Builder includeSummariesByDefault() {
+            obfuscateSummariesByDefault = true;
+            return this;
+        }
 
         /**
          * Indicates that by default field summaries will not be obfuscated (default).
@@ -516,7 +589,10 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
          *
          * @return This object.
          */
-        public abstract Builder excludeSummariesByDefault();
+        public Builder excludeSummariesByDefault() {
+            obfuscateSummariesByDefault = false;
+            return this;
+        }
 
         /**
          * This method allows the application of a function to this builder.
@@ -531,21 +607,23 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
             return f.apply(this);
         }
 
-        abstract Map<String, FieldConfig> fields();
-
         /**
          * Creates a new snapshot of this builder.
          *
          * @return The created snapshot.
          */
-        public abstract Snapshot snapshot();
+        public Snapshot snapshot() {
+            return new Snapshot(this);
+        }
 
         /**
          * Creates a new obfuscating {@link ToStringStyle} with the fields and obfuscators added to this builder.
          *
          * @return The created obfuscating {@link ToStringStyle}.
          */
-        public abstract ObfuscatingToStringStyle build();
+        public ObfuscatingToStringStyle build() {
+            return fromBuilderConstructor.apply(this);
+        }
 
         /**
          * Creates a new {@link Supplier} that will create obfuscating {@link ToStringStyle} objects with the properties and obfuscators added to this
@@ -574,10 +652,10 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
             private final Map<String, FieldConfig> fields;
 
-            private Snapshot(ToStringStyleBuilder builder) {
+            private Snapshot(Builder builder) {
                 fromSnapshotConstructor = builder.fromSnapshotConstructor;
 
-                fields = builder.fields();
+                fields = builder.fields.build();
             }
 
             private Map<String, FieldConfig> fields() {
@@ -600,10 +678,35 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
      *
      * @author Rob Spoor
      */
-    public abstract static class FieldConfigurer extends Builder {
+    public static final class FieldConfigurer {
+
+        private CaseSensitivity caseSensitivity;
+        private boolean obfuscateSummaries;
 
         private FieldConfigurer() {
             super();
+        }
+
+        /**
+         * Sets the case sensitivity for the parameter to {@link CaseSensitivity#CASE_SENSITIVE}.
+         *
+         * @return This object.
+         * @since 2.0
+         */
+        public FieldConfigurer caseSensitive() {
+            caseSensitivity = CaseSensitivity.CASE_SENSITIVE;
+            return this;
+        }
+
+        /**
+         * Sets the case sensitivity for the parameter to {@link CaseSensitivity#CASE_INSENSITIVE}.
+         *
+         * @return This object.
+         * @since 2.0
+         */
+        public FieldConfigurer caseInsensitive() {
+            caseSensitivity = CaseSensitivity.CASE_INSENSITIVE;
+            return this;
         }
 
         /**
@@ -611,140 +714,24 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
          *
          * @return This object.
          */
-        public abstract FieldConfigurer includeSummaries();
+        public FieldConfigurer includeSummaries() {
+            obfuscateSummaries = true;
+            return this;
+        }
 
         /**
          * Indicates that fields with the current name will not have their summaries obfuscated.
          *
          * @return This object.
          */
-        public abstract FieldConfigurer excludeSummaries();
-    }
-
-    private static final class ToStringStyleBuilder extends FieldConfigurer {
-
-        private final Function<? super Builder, ? extends ObfuscatingToStringStyle> fromBuilderConstructor;
-        private final Function<? super Snapshot, ? extends ObfuscatingToStringStyle> fromSnapshotConstructor;
-
-        private final MapBuilder<FieldConfig> fields;
-
-        // default settings
-        private boolean obfuscateSummariesByDefault;
-
-        // per field settings
-        private String fieldName;
-        private Obfuscator obfuscator;
-        private CaseSensitivity caseSensitivity;
-        private boolean obfuscateSummaries;
-
-        private ToStringStyleBuilder(Function<? super Builder, ? extends ObfuscatingToStringStyle> fromBuilderConstructor,
-                Function<? super Snapshot, ? extends ObfuscatingToStringStyle> fromSnapshotConstructor) {
-
-            this.fromBuilderConstructor = Objects.requireNonNull(fromBuilderConstructor);
-            this.fromSnapshotConstructor = Objects.requireNonNull(fromSnapshotConstructor);
-
-            fields = new MapBuilder<>();
-
-            obfuscateSummariesByDefault = false;
-        }
-
-        @Override
-        public FieldConfigurer withField(String fieldName, Obfuscator obfuscator) {
-            addLastField();
-
-            fields.testEntry(fieldName);
-
-            this.fieldName = fieldName;
-            this.obfuscator = obfuscator;
-            this.caseSensitivity = null;
-            this.obfuscateSummaries = obfuscateSummariesByDefault;
-
-            return this;
-        }
-
-        @Override
-        public FieldConfigurer withField(String fieldName, Obfuscator obfuscator, CaseSensitivity caseSensitivity) {
-            addLastField();
-
-            fields.testEntry(fieldName, caseSensitivity);
-
-            this.fieldName = fieldName;
-            this.obfuscator = obfuscator;
-            this.caseSensitivity = caseSensitivity;
-            this.obfuscateSummaries = obfuscateSummariesByDefault;
-
-            return this;
-        }
-
-        @Override
-        public Builder caseSensitiveByDefault() {
-            fields.caseSensitiveByDefault();
-            return this;
-        }
-
-        @Override
-        public Builder caseInsensitiveByDefault() {
-            fields.caseInsensitiveByDefault();
-            return this;
-        }
-
-        @Override
-        public Builder includeSummariesByDefault() {
-            obfuscateSummariesByDefault = true;
-            return this;
-        }
-
-        @Override
-        public Builder excludeSummariesByDefault() {
-            obfuscateSummariesByDefault = false;
-            return this;
-        }
-
-        @Override
-        public FieldConfigurer includeSummaries() {
-            obfuscateSummaries = true;
-            return this;
-        }
-
-        @Override
         public FieldConfigurer excludeSummaries() {
             obfuscateSummaries = false;
             return this;
         }
 
-        @Override
-        Map<String, FieldConfig> fields() {
-            return fields.build();
-        }
-
-        private void addLastField() {
-            if (fieldName != null) {
-                FieldConfig fieldConfig = new FieldConfig(obfuscator, obfuscateSummaries);
-                if (caseSensitivity != null) {
-                    fields.withEntry(fieldName, fieldConfig, caseSensitivity);
-                } else {
-                    fields.withEntry(fieldName, fieldConfig);
-                }
-            }
-
-            fieldName = null;
-            obfuscator = null;
+        private void reset() {
             caseSensitivity = null;
-            obfuscateSummaries = obfuscateSummariesByDefault;
-        }
-
-        @Override
-        public Snapshot snapshot() {
-            addLastField();
-
-            return new Snapshot(this);
-        }
-
-        @Override
-        public ObfuscatingToStringStyle build() {
-            addLastField();
-
-            return fromBuilderConstructor.apply(this);
+            obfuscateSummaries = false;
         }
     }
 

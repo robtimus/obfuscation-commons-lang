@@ -17,12 +17,12 @@
 
 package com.github.robtimus.obfuscation.commons.lang3.extending;
 
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import com.github.robtimus.obfuscation.Obfuscator;
 import com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringStyle;
 import com.github.robtimus.obfuscation.commons.lang3.extending.CustomBuilderToStringStyle.Builder.Snapshot;
-import com.github.robtimus.obfuscation.support.CaseSensitivity;
 
 /*
  * A sub class of ObfuscatingToStringStyle that uses a custom builder. This builder will use an ObfuscatingToStringStyle.Builder Builder as delegate.
@@ -31,7 +31,7 @@ final class CustomBuilderToStringStyle extends ObfuscatingToStringStyle {
 
     private static final long serialVersionUID = 1L;
 
-    private CustomBuilderToStringStyle(ToStringStyleBuilder builder) {
+    private CustomBuilderToStringStyle(Builder builder) {
         super(builder.delegate);
         setUseFieldNames(builder.useFieldNames);
         setUseClassName(builder.useClassName);
@@ -44,37 +44,87 @@ final class CustomBuilderToStringStyle extends ObfuscatingToStringStyle {
     }
 
     public static Builder builder() {
-        return new ToStringStyleBuilder();
+        return new Builder();
     }
 
-    public abstract static class Builder {
+    public static final class Builder {
+
+        private final ObfuscatingToStringStyle.Builder delegate;
+
+        // two fields copied from ToStringStyle
+        private boolean useFieldNames;
+        private boolean useClassName;
+
+        private final FieldConfigurer fieldConfigurer;
 
         private Builder() {
+            // the two factories will not be used, so provide bogus methods
+            delegate = ObfuscatingToStringStyle.Builder.create(b -> null, s -> null);
+
+            useFieldNames = true;
+            useClassName = true;
+
+            fieldConfigurer = new FieldConfigurer();
         }
 
-        public abstract FieldConfigurer withField(String fieldName, Obfuscator obfuscator);
+        public Builder withField(String fieldName, Obfuscator obfuscator) {
+            delegate.withField(fieldName, obfuscator);
+            return this;
+        }
 
-        public abstract FieldConfigurer withField(String fieldName, Obfuscator obfuscator, CaseSensitivity caseSensitivity);
+        public Builder withField(String fieldName, Obfuscator obfuscator, Consumer<FieldConfigurer> configurer) {
+            delegate.withField(fieldName, obfuscator, c -> {
+                try {
+                    fieldConfigurer.delegate = c;
+                    configurer.accept(fieldConfigurer);
+                } finally {
+                    fieldConfigurer.delegate = null;
+                }
+            });
+            return this;
+        }
 
-        public abstract Builder caseSensitiveByDefault();
+        public Builder caseSensitiveByDefault() {
+            delegate.caseSensitiveByDefault();
+            return this;
+        }
 
-        public abstract Builder caseInsensitiveByDefault();
+        public Builder caseInsensitiveByDefault() {
+            delegate.caseInsensitiveByDefault();
+            return this;
+        }
 
-        public abstract Builder includeSummariesByDefault();
+        public Builder includeSummariesByDefault() {
+            delegate.includeSummariesByDefault();
+            return this;
+        }
 
-        public abstract Builder excludeSummariesByDefault();
+        public Builder excludeSummariesByDefault() {
+            delegate.excludeSummariesByDefault();
+            return this;
+        }
 
-        public abstract Builder useFieldNames(boolean useFieldNames);
+        public Builder useFieldNames(boolean useFieldNames) {
+            this.useFieldNames = useFieldNames;
+            return this;
+        }
 
-        public abstract Builder useClassName(boolean useClassName);
+        public Builder useClassName(boolean useClassName) {
+            this.useClassName = useClassName;
+            return this;
+        }
 
         public <R> R transform(Function<? super Builder, ? extends R> f) {
             return f.apply(this);
         }
 
-        public abstract Snapshot snapshot();
+        public Snapshot snapshot() {
+            return new Snapshot(this);
+        }
 
-        public abstract ObfuscatingToStringStyle build();
+        public ObfuscatingToStringStyle build() {
+            return new CustomBuilderToStringStyle(this);
+        }
 
         public Supplier<ObfuscatingToStringStyle> supplier() {
             Snapshot snapshot = snapshot();
@@ -88,7 +138,7 @@ final class CustomBuilderToStringStyle extends ObfuscatingToStringStyle {
             private final boolean useFieldNames;
             private final boolean useClassName;
 
-            private Snapshot(ToStringStyleBuilder builder) {
+            private Snapshot(Builder builder) {
                 delegate = builder.delegate.snapshot();
                 useFieldNames = builder.useFieldNames;
                 useClassName = builder.useClassName;
@@ -100,107 +150,32 @@ final class CustomBuilderToStringStyle extends ObfuscatingToStringStyle {
         }
     }
 
-    public abstract static class FieldConfigurer extends Builder {
+    public static final class FieldConfigurer {
+
+        private ObfuscatingToStringStyle.FieldConfigurer delegate;
 
         private FieldConfigurer() {
             super();
         }
 
-        public abstract FieldConfigurer includeSummaries();
-
-        public abstract FieldConfigurer excludeSummaries();
-    }
-
-    public static final class ToStringStyleBuilder extends FieldConfigurer {
-
-        private final ObfuscatingToStringStyle.Builder delegate;
-
-        private ObfuscatingToStringStyle.FieldConfigurer fieldDelegate;
-
-        // two fields copied from ToStringStyle
-        private boolean useFieldNames;
-        private boolean useClassName;
-
-        private ToStringStyleBuilder() {
-            // the two factories will not be used, so provide bogus methods
-            delegate = ObfuscatingToStringStyle.Builder.create(b -> null, s -> null);
-            useFieldNames = true;
-            useClassName = true;
-        }
-
-        @Override
-        public FieldConfigurer withField(String fieldName, Obfuscator obfuscator) {
-            fieldDelegate = delegate.withField(fieldName, obfuscator);
+        public FieldConfigurer caseSensitive() {
+            delegate.caseSensitive();
             return this;
         }
 
-        @Override
-        public FieldConfigurer withField(String fieldName, Obfuscator obfuscator, CaseSensitivity caseSensitivity) {
-            fieldDelegate = delegate.withField(fieldName, obfuscator, caseSensitivity);
+        public FieldConfigurer caseInsensitive() {
+            delegate.caseInsensitive();
             return this;
         }
 
-        @Override
-        public Builder caseSensitiveByDefault() {
-            delegate.caseSensitiveByDefault();
-            return this;
-        }
-
-        @Override
-        public Builder caseInsensitiveByDefault() {
-            delegate.caseInsensitiveByDefault();
-            return this;
-        }
-
-        @Override
-        public Builder includeSummariesByDefault() {
-            delegate.includeSummariesByDefault();
-            return this;
-        }
-
-        @Override
-        public Builder excludeSummariesByDefault() {
-            delegate.excludeSummariesByDefault();
-            return this;
-        }
-
-        @Override
         public FieldConfigurer includeSummaries() {
-            fieldDelegate.includeSummaries();
+            delegate.includeSummaries();
             return this;
         }
 
-        @Override
         public FieldConfigurer excludeSummaries() {
-            fieldDelegate.excludeSummaries();
+            delegate.excludeSummaries();
             return this;
-        }
-
-        @Override
-        public Builder useFieldNames(boolean useFieldNames) {
-            this.useFieldNames = useFieldNames;
-            return this;
-        }
-
-        @Override
-        public Builder useClassName(boolean useClassName) {
-            this.useClassName = useClassName;
-            return this;
-        }
-
-        @Override
-        public <R> R transform(Function<? super Builder, ? extends R> f) {
-            return f.apply(this);
-        }
-
-        @Override
-        public Snapshot snapshot() {
-            return new Snapshot(this);
-        }
-
-        @Override
-        public ObfuscatingToStringStyle build() {
-            return new CustomBuilderToStringStyle(this);
         }
     }
 }

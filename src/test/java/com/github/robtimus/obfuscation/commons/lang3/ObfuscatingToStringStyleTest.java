@@ -22,8 +22,6 @@ import static com.github.robtimus.obfuscation.Obfuscator.none;
 import static com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringStyle.defaultStyle;
 import static com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringStyle.multiLineRecursiveStyle;
 import static com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringStyle.recursiveStyle;
-import static com.github.robtimus.obfuscation.support.CaseSensitivity.CASE_INSENSITIVE;
-import static com.github.robtimus.obfuscation.support.CaseSensitivity.CASE_SENSITIVE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -48,6 +46,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import com.github.robtimus.obfuscation.Obfuscator;
 import com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringStyle.Builder;
+import com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringStyle.FieldConfigurer;
 
 @SuppressWarnings("nls")
 class ObfuscatingToStringStyleTest {
@@ -549,7 +548,7 @@ class ObfuscatingToStringStyleTest {
                 ObfuscatingToStringStyle toStringStyle = defaultStyle()
                         .caseSensitiveByDefault()
                         .withField("caseSensitive", fixedLength(3))
-                        .withField("caseInsensitive", fixedLength(3), CASE_INSENSITIVE)
+                        .withField("caseInsensitive", fixedLength(3), FieldConfigurer::caseInsensitive)
                         .build();
 
                 StringBuffer buffer = new StringBuffer();
@@ -575,7 +574,7 @@ class ObfuscatingToStringStyleTest {
                 ObfuscatingToStringStyle toStringStyle = defaultStyle()
                         .caseInsensitiveByDefault()
                         .withField("caseInsensitive", fixedLength(3))
-                        .withField("caseSensitive", fixedLength(3), CASE_SENSITIVE)
+                        .withField("caseSensitive", fixedLength(3), FieldConfigurer::caseSensitive)
                         .build();
 
                 StringBuffer buffer = new StringBuffer();
@@ -606,8 +605,8 @@ class ObfuscatingToStringStyleTest {
                 ObfuscatingToStringStyle toStringStyle = defaultStyle()
                         .excludeSummariesByDefault()
                         .withField("excluded", fixedLength(3))
-                        .withField("included", fixedLength(3))
-                                .includeSummaries()
+                        .withField("included", fixedLength(3), field -> field
+                                .includeSummaries())
                         .build();
 
                 StringBuffer buffer = new StringBuffer();
@@ -625,8 +624,8 @@ class ObfuscatingToStringStyleTest {
                 ObfuscatingToStringStyle toStringStyle = defaultStyle()
                         .includeSummariesByDefault()
                         .withField("included", fixedLength(3))
-                        .withField("excluded", fixedLength(3))
-                                .excludeSummaries()
+                        .withField("excluded", fixedLength(3), field -> field
+                                .excludeSummaries())
                         .build();
 
                 StringBuffer buffer = new StringBuffer();
