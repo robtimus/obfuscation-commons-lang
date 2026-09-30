@@ -18,7 +18,6 @@
 package com.github.robtimus.obfuscation.commons.lang3.extending;
 
 import com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringStyle;
-import com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringStyle.Builder.Snapshot;
 
 /*
  * A sub class of ObfuscatingToStringStyle that reuses ObfuscatingToStringStyle.Builder directly.
@@ -29,19 +28,11 @@ final class ReusingBuilderToStringStyle extends ObfuscatingToStringStyle {
 
     private ReusingBuilderToStringStyle(Builder builder) {
         super(builder);
-        configure();
-    }
 
-    private ReusingBuilderToStringStyle(Snapshot snapshot) {
-        super(snapshot);
-        configure();
-    }
-
-    private void configure() {
         // methods of ToStringStyle can be called here to configure the instance
     }
 
     public static Builder builder() {
-        return Builder.create(ReusingBuilderToStringStyle::new, ReusingBuilderToStringStyle::new);
+        return Builder.create(ReusingBuilderToStringStyle::new);
     }
 }

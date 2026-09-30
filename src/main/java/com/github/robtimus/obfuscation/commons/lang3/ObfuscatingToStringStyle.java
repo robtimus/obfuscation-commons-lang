@@ -24,33 +24,15 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
 import org.apache.commons.lang3.builder.ToStringStyle;
 import com.github.robtimus.obfuscation.Obfuscator;
-import com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringStyle.Builder.Snapshot;
 import com.github.robtimus.obfuscation.support.CaseSensitivity;
 import com.github.robtimus.obfuscation.support.MapBuilder;
 
 /**
- * A {@link ToStringStyle} that can obfuscate fields.
- * <p>
- * An {@code ObfuscatingToStringStyle} object is not thread safe nor stateless, and should not be reused for multiple objects <i>concurrently</i>.
- * However, a {@link Builder} can build immutable {@link Supplier Suppliers} of {@code ObfuscatingToStringStyle} which can be safely reused
- * for multiple objects and in multiple threads. Such a {@link Supplier} can be used directly, or perhaps in combination with
- * {@link ThreadLocal#withInitial(Supplier)}. For instance, in a class:
- * <pre><code>
- * private static final Supplier&lt;ObfuscatingToStringStyle&gt; TO_STRING_STYLE = ObfuscatingToStringStyle.defaultStyle()
- *         ...
- *         .supplier();
- *
- * ...
- *
- * public String toString() {
- *     return ToStringBuilder.reflectionToString(this, TO_STRING_STYLE.get());
- * }
- * </code></pre>
+ * A {@link ToStringStyle} that can obfuscate fields. Instances are thread-safe.
  * <p>
  * Note: instances of {@code ObfuscatingToStringStyle} are <b>not</b> serializable.
  *
@@ -60,9 +42,10 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
     private static final long serialVersionUID = 1L;
 
-    private final Map<String, FieldConfig> fields;
+    // This will have two states: TRUE if obfuscation is taking place, and null otherwise
+    private static final ThreadLocal<Boolean> OBFUSCATING = new ThreadLocal<>();
 
-    private boolean isObfuscating;
+    private final Map<String, FieldConfig> fields;
 
     /**
      * Creates a new obfuscating {@link ToStringStyle}.
@@ -72,27 +55,13 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
      */
     protected ObfuscatingToStringStyle(Builder builder) {
         fields = builder.fields.build();
-
-        isObfuscating = false;
-    }
-
-    /**
-     * Creates a new obfuscating {@link ToStringStyle}.
-     *
-     * @param snapshot A builder snapshot with the settings to use for creating the obfuscating {@link ToStringStyle}.
-     * @throws NullPointerException If the given snapshot is {@code null}.
-     */
-    protected ObfuscatingToStringStyle(Snapshot snapshot) {
-        fields = snapshot.fields();
-
-        isObfuscating = false;
     }
 
     final void doAppend(StringBuffer buffer, String fieldName, Consumer<StringBuffer> append) {
-        if (!isObfuscating) {
+        if (OBFUSCATING.get() == null) {
             FieldConfig fieldConfig = fields.get(fieldName);
             if (fieldConfig != null) {
-                isObfuscating = true;
+                OBFUSCATING.set(true);
                 int start = buffer.length();
                 int end = start;
                 try {
@@ -101,7 +70,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
                     fieldConfig.obfuscator.obfuscateText(buffer, start, end, buffer);
                 } finally {
                     buffer.delete(start, end);
-                    isObfuscating = false;
+                    OBFUSCATING.remove();
                 }
                 return;
             }
@@ -289,7 +258,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
      * @return A builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to {@link ToStringStyle#DEFAULT_STYLE}.
      */
     public static Builder defaultStyle() {
-        return Builder.create(DefaultObfuscatingToStringStyle::new, DefaultObfuscatingToStringStyle::new);
+        return Builder.create(DefaultObfuscatingToStringStyle::new);
     }
 
     /**
@@ -298,7 +267,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
      * @return A builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to {@link ToStringStyle#MULTI_LINE_STYLE}.
      */
     public static Builder multiLineStyle() {
-        return Builder.create(MultiLineObfuscatingToStringStyle::new, MultiLineObfuscatingToStringStyle::new);
+        return Builder.create(MultiLineObfuscatingToStringStyle::new);
     }
 
     /**
@@ -309,7 +278,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
      *         {@link ToStringStyle#NO_FIELD_NAMES_STYLE}.
      */
     public static Builder noFieldNamesStyle() {
-        return Builder.create(NoFieldNamesObfuscatingToStringStyle::new, NoFieldNamesObfuscatingToStringStyle::new);
+        return Builder.create(NoFieldNamesObfuscatingToStringStyle::new);
     }
 
     /**
@@ -320,7 +289,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
      *         {@link ToStringStyle#SHORT_PREFIX_STYLE}.
      */
     public static Builder shortPrefixStyle() {
-        return Builder.create(ShortPrefixObfuscatingToStringStyle::new, ShortPrefixObfuscatingToStringStyle::new);
+        return Builder.create(ShortPrefixObfuscatingToStringStyle::new);
     }
 
     /**
@@ -329,7 +298,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
      * @return A builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to {@link ToStringStyle#SIMPLE_STYLE}.
      */
     public static Builder simpleStyle() {
-        return Builder.create(SimpleObfuscatingToStringStyle::new, SimpleObfuscatingToStringStyle::new);
+        return Builder.create(SimpleObfuscatingToStringStyle::new);
     }
 
     /**
@@ -340,7 +309,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
      *         {@link ToStringStyle#NO_CLASS_NAME_STYLE}.
      */
     public static Builder noClassNameStyle() {
-        return Builder.create(NoClassNameObfuscatingToStringStyle::new, NoClassNameObfuscatingToStringStyle::new);
+        return Builder.create(NoClassNameObfuscatingToStringStyle::new);
     }
 
     /**
@@ -366,8 +335,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
      */
     public static Builder recursiveStyle(Predicate<? super Class<?>> recurseIntoPredicate) {
         Objects.requireNonNull(recurseIntoPredicate);
-        return Builder.create(builder -> new RecursiveObfuscatingToStringStyle(builder, recurseIntoPredicate),
-                snapshot -> new RecursiveObfuscatingToStringStyle(snapshot, recurseIntoPredicate));
+        return Builder.create(builder -> new RecursiveObfuscatingToStringStyle(builder, recurseIntoPredicate));
     }
 
     /**
@@ -393,25 +361,17 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
      */
     public static Builder multiLineRecursiveStyle(Predicate<? super Class<?>> recurseIntoPredicate) {
         Objects.requireNonNull(recurseIntoPredicate);
-        return Builder.create(builder -> new MultiLineRecursiveObfuscatingToStringStyle(builder, recurseIntoPredicate),
-                snapshot -> new MultiLineRecursiveObfuscatingToStringStyle(snapshot, recurseIntoPredicate));
+        return Builder.create(builder -> new MultiLineRecursiveObfuscatingToStringStyle(builder, recurseIntoPredicate));
     }
 
     /**
      * A builder for creating obfuscating {@link ToStringStyle} objects.
-     * <p>
-     * In addition, it can create {@link Supplier Suppliers} of obfuscating {@link ToStringStyle} objects. These can be used as a more light-weight
-     * way of creating obfuscating {@link ToStringStyle} objects; whereas creating obfuscating {@link ToStringStyle} objects using {@link #build()}
-     * will always copy its internal settings, {@link Supplier Suppliers} created using {@link #supplier()} will create obfuscating
-     * {@link ToStringStyle} objects from a shared copy instead. You should use {@link #supplier()} instead of {@link #build()} if you plan on
-     * creating multiple obfuscating {@link ToStringStyle} objects with the same settings.
      *
      * @author Rob Spoor
      */
     public static final class Builder {
 
-        private final Function<? super Builder, ? extends ObfuscatingToStringStyle> fromBuilderConstructor;
-        private final Function<? super Snapshot, ? extends ObfuscatingToStringStyle> fromSnapshotConstructor;
+        private final Function<? super Builder, ? extends ObfuscatingToStringStyle> constructor;
 
         private final MapBuilder<FieldConfig> fields;
         private final StringBuilder fieldsRepresentation;
@@ -422,11 +382,8 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
         private final FieldConfigurer fieldConfigurer;
 
-        private Builder(Function<? super Builder, ? extends ObfuscatingToStringStyle> fromBuilderConstructor,
-                        Function<? super Snapshot, ? extends ObfuscatingToStringStyle> fromSnapshotConstructor) {
-
-            this.fromBuilderConstructor = Objects.requireNonNull(fromBuilderConstructor);
-            this.fromSnapshotConstructor = Objects.requireNonNull(fromSnapshotConstructor);
+        private Builder(Function<? super Builder, ? extends ObfuscatingToStringStyle> constructor) {
+            this.constructor = Objects.requireNonNull(constructor);
 
             fields = new MapBuilder<>();
             fieldsRepresentation = new StringBuilder().append('{');
@@ -440,12 +397,10 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
         /**
          * Creates a new builder.
          * <p>
-         * This builder will use two factories to build {@link ObfuscatingToStringStyle} and {@link Supplier Suppliers} of
-         * {@link ObfuscatingToStringStyle ObfuscatingToStringStyles} based on the settings of this builder. This allows the building of sub classes
-         * of {@link ObfuscatingToStringStyle} and {@code Suppliers} of such sub classes; just create two constructors that delegate to
-         * {@link ObfuscatingToStringStyle#ObfuscatingToStringStyle(Builder)} and
-         * {@link ObfuscatingToStringStyle#ObfuscatingToStringStyle(ObfuscatingToStringStyle.Builder.Snapshot)} respectively, and provide these
-         * constructors as factories to this {@code Builder} constructor.
+         * This builder will use a factory to build {@link ObfuscatingToStringStyle ObfuscatingToStringStyles} based on the settings of this builder.
+         * This allows the building of subclasses of {@link ObfuscatingToStringStyle}; just create a constructors that delegates to
+         * {@link ObfuscatingToStringStyle#ObfuscatingToStringStyle(Builder)}, and provide this constructor as a factory to this {@code Builder}
+         * constructor.
          * <p>
          * For example:
          * <pre><code>
@@ -456,28 +411,19 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
          *         // custom configuration
          *     }
          *
-         *     private MyToStringStyle(Snapshot snapshot) {
-         *         super(snapshot);
-         *         // custom configuration
-         *     }
-         *
          *     public static Builder builder() {
-         *         return Builder.create(MyToStringStyle::new, MyToStringStyle::new);
+         *         return Builder.create(MyToStringStyle::new);
          *     }
          * }
          * </code></pre>
          *
-         * @param fromBuilderConstructor The factory to build {@link ObfuscatingToStringStyle ObfuscatingToStringStyles} based on the current settings
-         *                                   of this builder.
-         * @param fromSnapshotConstructor The factory to build {@link ObfuscatingToStringStyle ObfuscatingToStringStyles} based on a snapshot of this
-         *                                    builder.
+         * @param constructor The factory to build {@link ObfuscatingToStringStyle ObfuscatingToStringStyles} based on the current settings of this
+         *                    builder.
          * @return The created builder.
-         * @throws NullPointerException If either of the given factories is {@code null}.
+         * @throws NullPointerException If the given factory is {@code null}.
          */
-        public static Builder create(Function<? super Builder, ? extends ObfuscatingToStringStyle> fromBuilderConstructor,
-                Function<? super Snapshot, ? extends ObfuscatingToStringStyle> fromSnapshotConstructor) {
-
-            return new Builder(fromBuilderConstructor, fromSnapshotConstructor);
+        public static Builder create(Function<? super Builder, ? extends ObfuscatingToStringStyle> constructor) {
+            return new Builder(constructor);
         }
 
         /**
@@ -608,68 +554,12 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
         }
 
         /**
-         * Creates a new snapshot of this builder.
-         *
-         * @return The created snapshot.
-         */
-        public Snapshot snapshot() {
-            return new Snapshot(this);
-        }
-
-        /**
          * Creates a new obfuscating {@link ToStringStyle} with the fields and obfuscators added to this builder.
          *
          * @return The created obfuscating {@link ToStringStyle}.
          */
         public ObfuscatingToStringStyle build() {
-            return fromBuilderConstructor.apply(this);
-        }
-
-        /**
-         * Creates a new {@link Supplier} that will create obfuscating {@link ToStringStyle} objects with the properties and obfuscators added to this
-         * builder.
-         * <p>
-         * Unlike {@link #build()}, this method will create a {@link #snapshot() snapshot} of the current settings of this builder and reuses those to
-         * create obfuscating {@link ToStringStyle} objects. This makes this method more light-weight when you need to create multiple obfuscating
-         * {@link ToStringStyle} objects with the current settings of this builder.
-         *
-         * @return The created {@link Supplier}.
-         */
-        public Supplier<ObfuscatingToStringStyle> supplier() {
-            Snapshot snapshot = snapshot();
-            return snapshot::build;
-        }
-
-        /**
-         * A snapshot of the settings of a {@link Builder}. This can be used to create multiple obfuscating {@link ToStringStyle} objects with the
-         * same settings.
-         *
-         * @author Rob Spoor
-         */
-        public static final class Snapshot {
-
-            private final Function<? super Snapshot, ? extends ObfuscatingToStringStyle> fromSnapshotConstructor;
-
-            private final Map<String, FieldConfig> fields;
-
-            private Snapshot(Builder builder) {
-                fromSnapshotConstructor = builder.fromSnapshotConstructor;
-
-                fields = builder.fields.build();
-            }
-
-            private Map<String, FieldConfig> fields() {
-                return fields;
-            }
-
-            /**
-             * Creates a new obfuscating {@link ToStringStyle} with the fields and obfuscators in this {@link Builder} snapshot.
-             *
-             * @return The created obfuscating {@link ToStringStyle}.
-             */
-            public ObfuscatingToStringStyle build() {
-                return fromSnapshotConstructor.apply(this);
-            }
+            return constructor.apply(this);
         }
     }
 
@@ -735,14 +625,12 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
         }
     }
 
-    private static final class FieldConfig {
-
-        private final Obfuscator obfuscator;
-        private final boolean obfuscateSummaries;
-
-        private FieldConfig(Obfuscator obfuscator, boolean obfuscateSummaries) {
-            this.obfuscator = Objects.requireNonNull(obfuscator);
-            this.obfuscateSummaries = obfuscateSummaries;
+    private record FieldConfig(
+            Obfuscator obfuscator,
+            boolean obfuscateSummaries
+    ) {
+        private FieldConfig {
+            Objects.requireNonNull(obfuscator);
         }
     }
 
@@ -754,11 +642,6 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
             super(builder);
             // no modifications
         }
-
-        private DefaultObfuscatingToStringStyle(Snapshot snapshot) {
-            super(snapshot);
-            // no modifications
-        }
     }
 
     private static final class MultiLineObfuscatingToStringStyle extends ObfuscatingToStringStyle {
@@ -767,15 +650,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
         private MultiLineObfuscatingToStringStyle(Builder builder) {
             super(builder);
-            configure();
-        }
 
-        private MultiLineObfuscatingToStringStyle(Snapshot snapshot) {
-            super(snapshot);
-            configure();
-        }
-
-        private void configure() {
             setContentStart("["); //$NON-NLS-1$
             setFieldSeparator(System.lineSeparator() + "  "); //$NON-NLS-1$
             setFieldSeparatorAtStart(true);
@@ -789,15 +664,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
         private NoFieldNamesObfuscatingToStringStyle(Builder builder) {
             super(builder);
-            configure();
-        }
 
-        private NoFieldNamesObfuscatingToStringStyle(Snapshot snapshot) {
-            super(snapshot);
-            configure();
-        }
-
-        private void configure() {
             setUseFieldNames(false);
         }
     }
@@ -808,15 +675,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
         private ShortPrefixObfuscatingToStringStyle(Builder builder) {
             super(builder);
-            configure();
-        }
 
-        private ShortPrefixObfuscatingToStringStyle(Snapshot snapshot) {
-            super(snapshot);
-            configure();
-        }
-
-        private void configure() {
             setUseShortClassName(true);
             setUseIdentityHashCode(false);
         }
@@ -828,15 +687,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
         private SimpleObfuscatingToStringStyle(Builder builder) {
             super(builder);
-            configure();
-        }
 
-        private SimpleObfuscatingToStringStyle(Snapshot snapshot) {
-            super(snapshot);
-            configure();
-        }
-
-        private void configure() {
             setUseClassName(false);
             setUseIdentityHashCode(false);
             setUseFieldNames(false);
@@ -851,15 +702,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
         private NoClassNameObfuscatingToStringStyle(Builder builder) {
             super(builder);
-            configure();
-        }
 
-        private NoClassNameObfuscatingToStringStyle(Snapshot snapshot) {
-            super(snapshot);
-            configure();
-        }
-
-        private void configure() {
             setUseClassName(false);
             setUseIdentityHashCode(false);
         }
@@ -873,11 +716,6 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
         RecursiveObfuscatingToStringStyle(Builder builder, Predicate<? super Class<?>> recurseIntoPredicate) {
             super(builder);
-            this.recurseIntoPredicate = Objects.requireNonNull(recurseIntoPredicate);
-        }
-
-        RecursiveObfuscatingToStringStyle(Snapshot snapshot, Predicate<? super Class<?>> recurseIntoPredicate) {
-            super(snapshot);
             this.recurseIntoPredicate = Objects.requireNonNull(recurseIntoPredicate);
         }
 
@@ -907,11 +745,6 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
         private MultiLineRecursiveObfuscatingToStringStyle(Builder builder, Predicate<? super Class<?>> recurseIntoPredicate) {
             super(builder, recurseIntoPredicate);
-            setIndent(1);
-        }
-
-        private MultiLineRecursiveObfuscatingToStringStyle(Snapshot snapshot, Predicate<? super Class<?>> recurseIntoPredicate) {
-            super(snapshot, recurseIntoPredicate);
             setIndent(1);
         }
 

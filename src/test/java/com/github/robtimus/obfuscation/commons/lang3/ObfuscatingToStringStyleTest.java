@@ -44,6 +44,7 @@ import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import com.github.robtimus.junit.support.concurrent.ConcurrentRunner;
 import com.github.robtimus.obfuscation.Obfuscator;
 import com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringStyle.Builder;
 import com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringStyle.FieldConfigurer;
@@ -374,28 +375,36 @@ class ObfuscatingToStringStyleTest {
         @Test
         @DisplayName("reflectionToString")
         void testReflectionToString() {
-            TestObject testObject = new TestObject();
-            testObject.nested = new TestObject();
-            testObject.notObfuscated = new TestObject();
-            String string = ToStringBuilder.reflectionToString(testObject, configureBuilder(builderSupplier.get()).build());
-            assertEquals(expectedReflectionToString.apply(testObject).replace("\r", ""), string.replace("\r", ""));
+            ObfuscatingToStringStyle toStringStyle = configureBuilder(builderSupplier.get()).build();
 
-            string = ToStringBuilder.reflectionToString(testObject, configureBuilder(builderSupplier.get()).supplier().get());
-            assertEquals(expectedReflectionToString.apply(testObject).replace("\r", ""), string.replace("\r", ""));
+            ConcurrentRunner.running(() -> {
+                TestObject testObject = new TestObject();
+                testObject.nested = new TestObject();
+                testObject.notObfuscated = new TestObject();
+                String string = ToStringBuilder.reflectionToString(testObject, toStringStyle);
+                assertEquals(expectedReflectionToString.apply(testObject).replace("\r", ""), string.replace("\r", ""));
+            })
+                    .withThreadCount(50)
+                    .execute()
+                    .andAssertNoFailures();
         }
 
         @Test
         @DisplayName("reflectionAppendArrayDetail")
         void testReflectionAppendArrayDetail() {
-            TestObject testObject = new TestObject();
-            testObject.nested = new TestObject();
-            testObject.notObfuscated = new TestObject();
-            TestObject[] testArray = { testObject };
-            String string = ToStringBuilder.reflectionToString(testArray, configureBuilder(builderSupplier.get()).build());
-            assertEquals(expectedArrayReflectionToString.apply(testArray).replace("\r", ""), string.replace("\r", ""));
+            ObfuscatingToStringStyle toStringStyle = configureBuilder(builderSupplier.get()).build();
 
-            string = ToStringBuilder.reflectionToString(testArray, configureBuilder(builderSupplier.get()).supplier().get());
-            assertEquals(expectedArrayReflectionToString.apply(testArray).replace("\r", ""), string.replace("\r", ""));
+            ConcurrentRunner.running(() -> {
+                TestObject testObject = new TestObject();
+                testObject.nested = new TestObject();
+                testObject.notObfuscated = new TestObject();
+                TestObject[] testArray = { testObject };
+                String string = ToStringBuilder.reflectionToString(testArray, toStringStyle);
+                assertEquals(expectedArrayReflectionToString.apply(testArray).replace("\r", ""), string.replace("\r", ""));
+            })
+                    .withThreadCount(50)
+                    .execute()
+                    .andAssertNoFailures();
         }
 
         @Nested
@@ -605,8 +614,7 @@ class ObfuscatingToStringStyleTest {
                 ObfuscatingToStringStyle toStringStyle = defaultStyle()
                         .excludeSummariesByDefault()
                         .withField("excluded", fixedLength(3))
-                        .withField("included", fixedLength(3), field -> field
-                                .includeSummaries())
+                        .withField("included", fixedLength(3), FieldConfigurer::includeSummaries)
                         .build();
 
                 StringBuffer buffer = new StringBuffer();
@@ -624,8 +632,7 @@ class ObfuscatingToStringStyleTest {
                 ObfuscatingToStringStyle toStringStyle = defaultStyle()
                         .includeSummariesByDefault()
                         .withField("included", fixedLength(3))
-                        .withField("excluded", fixedLength(3), field -> field
-                                .excludeSummaries())
+                        .withField("excluded", fixedLength(3), FieldConfigurer::excludeSummaries)
                         .build();
 
                 StringBuffer buffer = new StringBuffer();

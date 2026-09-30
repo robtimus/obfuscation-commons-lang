@@ -19,10 +19,8 @@ package com.github.robtimus.obfuscation.commons.lang3.extending;
 
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import com.github.robtimus.obfuscation.Obfuscator;
 import com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringStyle;
-import com.github.robtimus.obfuscation.commons.lang3.extending.CustomBuilderToStringStyle.Builder.Snapshot;
 
 /*
  * A sub class of ObfuscatingToStringStyle that uses a custom builder. This builder will use an ObfuscatingToStringStyle.Builder Builder as delegate.
@@ -35,12 +33,6 @@ final class CustomBuilderToStringStyle extends ObfuscatingToStringStyle {
         super(builder.delegate);
         setUseFieldNames(builder.useFieldNames);
         setUseClassName(builder.useClassName);
-    }
-
-    private CustomBuilderToStringStyle(Snapshot snapshot) {
-        super(snapshot.delegate);
-        setUseFieldNames(snapshot.useFieldNames);
-        setUseClassName(snapshot.useClassName);
     }
 
     public static Builder builder() {
@@ -58,8 +50,8 @@ final class CustomBuilderToStringStyle extends ObfuscatingToStringStyle {
         private final FieldConfigurer fieldConfigurer;
 
         private Builder() {
-            // the two factories will not be used, so provide bogus methods
-            delegate = ObfuscatingToStringStyle.Builder.create(b -> null, s -> null);
+            // the factory will not be used, so provide bogus methods
+            delegate = ObfuscatingToStringStyle.Builder.create(b -> null);
 
             useFieldNames = true;
             useClassName = true;
@@ -118,35 +110,8 @@ final class CustomBuilderToStringStyle extends ObfuscatingToStringStyle {
             return f.apply(this);
         }
 
-        public Snapshot snapshot() {
-            return new Snapshot(this);
-        }
-
         public ObfuscatingToStringStyle build() {
             return new CustomBuilderToStringStyle(this);
-        }
-
-        public Supplier<ObfuscatingToStringStyle> supplier() {
-            Snapshot snapshot = snapshot();
-            return snapshot::build;
-        }
-
-        public static final class Snapshot {
-
-            private final ObfuscatingToStringStyle.Builder.Snapshot delegate;
-
-            private final boolean useFieldNames;
-            private final boolean useClassName;
-
-            private Snapshot(Builder builder) {
-                delegate = builder.delegate.snapshot();
-                useFieldNames = builder.useFieldNames;
-                useClassName = builder.useClassName;
-            }
-
-            public ObfuscatingToStringStyle build() {
-                return new CustomBuilderToStringStyle(this);
-            }
         }
     }
 
