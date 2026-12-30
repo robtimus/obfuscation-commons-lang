@@ -20,7 +20,7 @@ package com.github.robtimus.obfuscation.commons.lang3.extending;
 import com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringStyle;
 
 /*
- * A sub class of ObfuscatingToStringStyle that reuses ObfuscatingToStringStyle.Builder directly.
+ * A subclass of ObfuscatingToStringStyle that reuses ObfuscatingToStringStyle.Builder directly.
  */
 final class ReusingBuilderToStringStyle extends ObfuscatingToStringStyle {
 

@@ -23,6 +23,7 @@ import static com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringS
 import static com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringStyle.multiLineRecursiveStyle;
 import static com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringStyle.recursiveStyle;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -545,6 +546,19 @@ class ObfuscatingToStringStyleTest {
             assertEquals("result", builder.transform(f));
             verify(f).apply(builder);
             verifyNoMoreInteractions(f);
+        }
+
+        @Nested
+        @DisplayName("withField")
+        class WithField {
+
+            @Test
+            @DisplayName("duplicate field")
+            void testDuplicateField() {
+                Obfuscator obfuscator = Obfuscator.all();
+                Builder builder = defaultStyle().withField("field", obfuscator);
+                assertThrows(IllegalArgumentException.class, () -> builder.withField("field", obfuscator));
+            }
         }
 
         @Nested

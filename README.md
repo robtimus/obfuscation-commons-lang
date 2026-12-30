@@ -23,34 +23,11 @@ Most of the styles available in Apache Commons Lang 3 are available, including t
 
 ## Immutability
 
-Most of the styles available in Apache Commons Lang 3 are all immutable. The same cannot be said for the obfuscating styles, they are not immutable and not thread-safe. Reusing the same instance should not be done concurrently (reusing it in the same thread should be possible).
-
-However, it is possible to create immutable _suppliers_ instead:
-
-```java
-Supplier<? extends ToStringStyle> styleSupplier = ObfuscatingToStringStyle.defaultStyle()
-        .withField("password", Obfuscator.fixedLength(3))
-        .supplier();
-```
-
-The difference between using `build()` and using `supplier()` is that `supplier()` is more light-weight if you need to create multiple styles with the same settings. Such a supplier can be used directly or using `ThreadLocal`. For instance, in a class:
-
-```java
-private static final Supplier<? extends ToStringStyle> TO_STRING_STYLE = ObfuscatingToStringStyle.defaultStyle()
-        ...
-        .supplier();
-
-...
-
-@Override
-public String toString() {
-    return ToStringBuilder.reflectionToString(this, TO_STRING_STYLE.get());
-}
-```
+Most of the styles available in Apache Commons Lang 3 are immutable. Their obfuscating counterparts are also immutable. Only the multi-line recursive obfuscating style is not immutable or thread-safe.
 
 ## Serializability
 
-Obfuscating `ToStringStyle` instances are serializable if the obfuscators they use are. This most often means that they are not serializable, even though most `ToStringStyle` implementations are.
+Obfuscating `ToStringStyle` instances are not serializable, even though most `ToStringStyle` implementations are.
 
 ## Extending ObfuscatingToStringStyle
 

@@ -23,7 +23,7 @@ import com.github.robtimus.obfuscation.Obfuscator;
 import com.github.robtimus.obfuscation.commons.lang3.ObfuscatingToStringStyle;
 
 /*
- * A sub class of ObfuscatingToStringStyle that uses a custom builder. This builder will use an ObfuscatingToStringStyle.Builder Builder as delegate.
+ * A subclass of ObfuscatingToStringStyle that uses a custom builder. This builder will use an ObfuscatingToStringStyle.Builder Builder as delegate.
  */
 final class CustomBuilderToStringStyle extends ObfuscatingToStringStyle {
 
@@ -120,7 +120,6 @@ final class CustomBuilderToStringStyle extends ObfuscatingToStringStyle {
         private ObfuscatingToStringStyle.FieldConfigurer delegate;
 
         private FieldConfigurer() {
-            super();
         }
 
         public FieldConfigurer caseSensitive() {

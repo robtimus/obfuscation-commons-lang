@@ -29,12 +29,11 @@ import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
 import org.apache.commons.lang3.builder.ToStringStyle;
 import com.github.robtimus.obfuscation.Obfuscator;
 import com.github.robtimus.obfuscation.support.CaseSensitivity;
-import com.github.robtimus.obfuscation.support.MapBuilder;
 
 /**
- * A {@link ToStringStyle} that can obfuscate fields. Instances are thread-safe.
+ * A {@link ToStringStyle} that can obfuscate fields.
  * <p>
- * Note: instances of {@code ObfuscatingToStringStyle} are <b>not</b> serializable.
+ * Note: instances of {@code ObfuscatingToStringStyle} are <strong>not</strong> serializable.
  *
  * @author Rob Spoor
  */
@@ -45,7 +44,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
     // This will have two states: TRUE if obfuscation is taking place, and null otherwise
     private static final ThreadLocal<Boolean> OBFUSCATING = new ThreadLocal<>();
 
-    private final Map<String, FieldConfig> fields;
+    private final FieldConfig.Lookup fields;
 
     /**
      * Creates a new obfuscating {@link ToStringStyle}.
@@ -59,7 +58,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
     final void doAppend(StringBuffer buffer, String fieldName, Consumer<StringBuffer> append) {
         if (OBFUSCATING.get() == null) {
-            FieldConfig fieldConfig = fields.get(fieldName);
+            FieldConfig fieldConfig = fields.find(fieldName);
             if (fieldConfig != null) {
                 OBFUSCATING.set(true);
                 int start = buffer.length();
@@ -67,7 +66,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
                 try {
                     append.accept(buffer);
                     end = buffer.length();
-                    fieldConfig.obfuscator.obfuscateText(buffer, start, end, buffer);
+                    fieldConfig.obfuscator().obfuscateText(buffer, start, end, buffer);
                 } finally {
                     buffer.delete(start, end);
                     OBFUSCATING.remove();
@@ -86,8 +85,8 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
     @Override
     protected void appendSummary(StringBuffer buffer, String fieldName, Object value) {
-        FieldConfig fieldConfig = fields.get(fieldName);
-        if (fieldConfig != null && fieldConfig.obfuscateSummaries) {
+        FieldConfig fieldConfig = fields.find(fieldName);
+        if (fieldConfig != null && fieldConfig.obfuscateSummaries()) {
             doAppend(buffer, fieldName, b -> super.appendSummary(b, fieldName, value));
         } else {
             super.appendSummary(buffer, fieldName, value);
@@ -244,8 +243,8 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
     @Override
     protected void appendSummarySize(StringBuffer buffer, String fieldName, int size) {
-        FieldConfig fieldConfig = fields.get(fieldName);
-        if (fieldConfig != null && fieldConfig.obfuscateSummaries) {
+        FieldConfig fieldConfig = fields.find(fieldName);
+        if (fieldConfig != null && fieldConfig.obfuscateSummaries()) {
             doAppend(buffer, fieldName, b -> super.appendSummarySize(b, fieldName, size));
         } else {
             super.appendSummarySize(buffer, fieldName, size);
@@ -254,6 +253,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
     /**
      * Returns a builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to {@link ToStringStyle#DEFAULT_STYLE}.
+     * These {@link ToStringStyle} objects are thread-safe.
      *
      * @return A builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to {@link ToStringStyle#DEFAULT_STYLE}.
      */
@@ -263,6 +263,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
     /**
      * Returns a builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to {@link ToStringStyle#MULTI_LINE_STYLE}.
+     * These {@link ToStringStyle} objects are thread-safe.
      *
      * @return A builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to {@link ToStringStyle#MULTI_LINE_STYLE}.
      */
@@ -273,6 +274,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
     /**
      * Returns a builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to
      * {@link ToStringStyle#NO_FIELD_NAMES_STYLE}.
+     * These {@link ToStringStyle} objects are thread-safe.
      *
      * @return A builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to
      *         {@link ToStringStyle#NO_FIELD_NAMES_STYLE}.
@@ -284,6 +286,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
     /**
      * Returns a builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to
      * {@link ToStringStyle#SHORT_PREFIX_STYLE}.
+     * These {@link ToStringStyle} objects are thread-safe.
      *
      * @return A builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to
      *         {@link ToStringStyle#SHORT_PREFIX_STYLE}.
@@ -294,6 +297,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
     /**
      * Returns a builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to {@link ToStringStyle#SIMPLE_STYLE}.
+     * These {@link ToStringStyle} objects are thread-safe.
      *
      * @return A builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to {@link ToStringStyle#SIMPLE_STYLE}.
      */
@@ -304,6 +308,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
     /**
      * Returns a builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to
      * {@link ToStringStyle#NO_CLASS_NAME_STYLE}.
+     * These {@link ToStringStyle} objects are thread-safe.
      *
      * @return A builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to
      *         {@link ToStringStyle#NO_CLASS_NAME_STYLE}.
@@ -327,6 +332,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
     /**
      * Returns a builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to
      * {@link org.apache.commons.lang3.builder.RecursiveToStringStyle RecursiveToStringStyle}.
+     * These {@link ToStringStyle} objects are thread-safe if the given predicate is.
      *
      * @param recurseIntoPredicate A predicate that determines which classes are recursively formatted.
      *                                 Note that primitive types, primitive wrappers and {@link String} are never recursively formatted.
@@ -353,6 +359,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
     /**
      * Returns a builder that creates obfuscating {@link ToStringStyle} objects that produce output similar to
      * {@link org.apache.commons.lang3.builder.MultilineRecursiveToStringStyle MultilineRecursiveToStringStyle}.
+     * These {@link ToStringStyle} objects are <strong>not</strong> thread-safe.
      *
      * @param recurseIntoPredicate A predicate that determines which classes are recursively formatted.
      *                                 Note that primitive types, primitive wrappers and {@link String} are never recursively formatted.
@@ -373,8 +380,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
 
         private final Function<? super Builder, ? extends ObfuscatingToStringStyle> constructor;
 
-        private final MapBuilder<FieldConfig> fields;
-        private final StringBuilder fieldsRepresentation;
+        private final FieldConfig.Lookup.Builder fields;
 
         // default settings
         private CaseSensitivity defaultCaseSensitivity;
@@ -385,8 +391,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
         private Builder(Function<? super Builder, ? extends ObfuscatingToStringStyle> constructor) {
             this.constructor = Objects.requireNonNull(constructor);
 
-            fields = new MapBuilder<>();
-            fieldsRepresentation = new StringBuilder().append('{');
+            fields = FieldConfig.Lookup.builder();
 
             defaultCaseSensitivity = CaseSensitivity.CASE_SENSITIVE;
             obfuscateSummariesByDefault = false;
@@ -452,6 +457,7 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
          * @return This object.
          * @throws NullPointerException If the given field name, obfuscator or {@link Consumer} is {@code null}.
          * @throws IllegalArgumentException If a field with the same name and the same case sensitivity was already added.
+         * @since 2.0
          */
         public Builder withField(String fieldName, Obfuscator obfuscator, Consumer<FieldConfigurer> configurer) {
             Objects.requireNonNull(configurer);
@@ -463,33 +469,17 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
             Objects.requireNonNull(field);
             Objects.requireNonNull(obfuscator);
             try {
-                fieldConfigurer.caseSensitivity = defaultCaseSensitivity;
-                fieldConfigurer.obfuscateSummaries = obfuscateSummariesByDefault;
+                fieldConfigurer.initialize(this);
                 if (configurer != null) {
                     configurer.accept(fieldConfigurer);
                 }
 
-                FieldConfig fieldConfig = new FieldConfig(obfuscator, fieldConfigurer.obfuscateSummaries);
+                FieldConfig fieldConfig = fieldConfigurer.newConfig(obfuscator);
 
-                fields.withEntry(field, fieldConfig, fieldConfigurer.caseSensitivity);
-
-                addFieldRepresenation(field, obfuscator);
+                fields.add(field, fieldConfigurer.caseSensitivity, fieldConfig);
             } finally {
                 fieldConfigurer.reset();
             }
-        }
-
-        @SuppressWarnings("nls")
-        private void addFieldRepresenation(String parameter, Obfuscator obfuscator) {
-            if (fieldsRepresentation.length() > 1) {
-                fieldsRepresentation.append(", ");
-            }
-            fieldsRepresentation.append(parameter).append("=[");
-            if (fieldConfigurer.caseSensitivity == CaseSensitivity.CASE_INSENSITIVE) {
-                fieldsRepresentation.append("caseInsensitive,");
-            }
-            fieldsRepresentation.append("obfuscator=").append(obfuscator);
-            fieldsRepresentation.append("]");
         }
 
         /**
@@ -574,7 +564,6 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
         private boolean obfuscateSummaries;
 
         private FieldConfigurer() {
-            super();
         }
 
         /**
@@ -619,18 +608,18 @@ public abstract class ObfuscatingToStringStyle extends ToStringStyle {
             return this;
         }
 
-        private void reset() {
+        FieldConfig newConfig(Obfuscator obfuscator) {
+            return new FieldConfig(obfuscator, obfuscateSummaries);
+        }
+
+        void initialize(Builder builder) {
+            caseSensitivity = builder.defaultCaseSensitivity;
+            obfuscateSummaries = builder.obfuscateSummariesByDefault;
+        }
+
+        void reset() {
             caseSensitivity = null;
             obfuscateSummaries = false;
-        }
-    }
-
-    private record FieldConfig(
-            Obfuscator obfuscator,
-            boolean obfuscateSummaries
-    ) {
-        private FieldConfig {
-            Objects.requireNonNull(obfuscator);
         }
     }
 
